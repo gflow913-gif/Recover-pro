@@ -57,6 +57,7 @@ interface ReInviteResponse {
 export default function Dashboard() {
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
   const [targetUsers, setTargetUsers] = useState<string[]>([]);
+  const [storedBannedCount, setStoredBannedCount] = useState<number>(0);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -124,6 +125,23 @@ export default function Dashboard() {
     queryKey: ['/api/discord/banned-users'],
     enabled: botStatus?.connected === true,
   });
+
+  // Fetch stored banned users count
+  useEffect(() => {
+    const fetchStoredCount = async () => {
+      try {
+        const response = await fetch('/api/discord/stored-banned-users');
+        const storedUsers = await response.json();
+        setStoredBannedCount(storedUsers.length);
+      } catch (error) {
+        console.error('Failed to fetch stored banned users count:', error);
+      }
+    };
+
+    if (botStatus?.connected) {
+      fetchStoredCount();
+    }
+  }, [botStatus?.connected]);
 
   // Mass unban mutation
   const unbanAllMutation = useMutation<UnbanResponse>({
@@ -197,21 +215,39 @@ export default function Dashboard() {
   });
 
   // Re-Invite mutation
-  const reInviteMutation = useMutation<ReInviteResponse>({
+  const reInviteMutation = useMutation<DMResponse>({
     mutationFn: async () => {
-      const response = await apiRequest('POST', '/api/bot/reinvite');
+      // First get stored banned users
+      const storedResponse = await fetch('/api/discord/stored-banned-users');
+      const storedUsers = await storedResponse.json();
+      
+      if (storedUsers.length === 0) {
+        throw new Error('No stored banned users found');
+      }
+
+      // Send DM to all stored users
+      const userIds = storedUsers.map(user => user.id);
+      const inviteMessage = "🎉 Great news! You have been unbanned from our Discord server. We'd love to have you back! Feel free to rejoin us and be part of our community again. Thanks for your understanding!";
+      
+      const response = await apiRequest('POST', '/api/discord/send-dm', { 
+        userIds, 
+        message: inviteMessage,
+        subject: "You're Welcome Back!"
+      });
       return response.json();
     },
     onSuccess: (data) => {
+      const successCount = data.results.filter(r => r.success).length;
+      const totalCount = data.results.length;
       toast({
         title: "Re-Invite Complete",
-        description: `Sent invites to ${data.dmSent} out of ${data.totalUsers} users. ${data.dmFailed} failed.`,
+        description: `Sent invites to ${successCount} out of ${totalCount} previously banned users.`,
       });
     },
-    onError: () => {
+    onError: (error) => {
       toast({
         title: "Re-Invite Failed",
-        description: "Failed to send re-invites.",
+        description: error.message || "Failed to send re-invites.",
         variant: "destructive",
       });
     },
@@ -449,12 +485,37 @@ export default function Dashboard() {
             Message All Banned ({bannedUsers.length})
           </Button>
           <Button 
+            onClick={async () => {
+              try {
+                const response = await fetch('/api/discord/stored-banned-users');
+                const storedUsers = await response.json();
+                const userIds = storedUsers.map(user => user.id);
+                setTargetUsers(prev => Array.from(new Set([...prev, ...userIds])));
+                toast({
+                  title: "Users Added",
+                  description: `Added ${userIds.length} previously banned users to message list.`,
+                });
+              } catch (error) {
+                toast({
+                  title: "Failed",
+                  description: "Could not load previously banned users.",
+                  variant: "destructive",
+                });
+              }
+            }}
+            variant="outline"
+            disabled={!botStatus?.connected || storedBannedCount === 0}
+            data-testid="button-load-stored-users"
+          >
+            Load Previously Banned ({storedBannedCount})
+          </Button>
+          <Button 
             onClick={handleReInvite}
             variant="secondary"
-            disabled={!botStatus?.connected || reInviteMutation.isPending}
+            disabled={!botStatus?.connected || reInviteMutation.isPending || storedBannedCount === 0}
             data-testid="button-re-invite"
           >
-            {reInviteMutation.isPending ? "Sending..." : "Re-Invite Previously Banned"}
+            {reInviteMutation.isPending ? "Sending..." : `Re-Invite Previously Banned (${storedBannedCount})`}
           </Button>
         </div>
 
