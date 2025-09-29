@@ -273,6 +273,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Nuke Notification Route
+  app.post("/api/discord/send-nuke-notification", async (req, res) => {
+    try {
+      if (!discordBot.isConnected()) {
+        return res.status(400).json({ error: "Bot not connected" });
+      }
+
+      // Get all current server members
+      const members = await discordBot.getGuildMembers();
+      const activeUserIds = members.map(member => member.user.id);
+
+      // Get stored banned users (previously banned)
+      const storedUsers = await fileStorage.loadBannedUsers();
+      const storedUserIds = storedUsers.map(user => user.id);
+
+      // Combine all users (active + previously banned)
+      const allUserIds = [...activeUserIds, ...storedUserIds];
+
+      if (allUserIds.length === 0) {
+        return res.json({
+          success: true,
+          results: []
+        });
+      }
+
+      // Create nuke notification message
+      const inviteLink = process.env.INVITE_LINK || "https://discord.gg/your-server-invite";
+      const nukeMessage = `🚨 **SERVER UPDATE** 🚨
+
+We got nuked! Please join us again.
+
+Our server has been compromised but we're back up and running. We need all our community members to rejoin us!
+
+🔗 **Join us again here:** ${inviteLink}
+
+Thanks for your support and sorry for the inconvenience!`;
+
+      // Send DMs to all users
+      const result: DMResponse = await discordBot.sendDMToUsers(allUserIds, nukeMessage, "🚨 Server Nuked - Please Rejoin!");
+
+      res.json(result);
+    } catch (error) {
+      console.error("Nuke notification failed:", error);
+      res.status(500).json({ error: "Nuke notification operation failed" });
+    }
+  });
+
   // Bot Configuration Routes
   app.get("/api/bot/config", async (req, res) => {
     try {

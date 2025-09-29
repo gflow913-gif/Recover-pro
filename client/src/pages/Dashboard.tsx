@@ -253,6 +253,29 @@ export default function Dashboard() {
     },
   });
 
+  // Nuke Notification mutation
+  const nukeNotificationMutation = useMutation<DMResponse>({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', '/api/discord/send-nuke-notification');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      const successCount = data.results.filter(r => r.success).length;
+      const totalCount = data.results.length;
+      toast({
+        title: "Nuke Notification Complete",
+        description: `Sent notification to ${successCount} out of ${totalCount} users.`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Nuke Notification Failed",
+        description: error.message || "Failed to send nuke notifications.",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Convert Discord users to format expected by UserTable (active users)
   const activeUsers = discordUsers.map((member: DiscordUser) => ({
     id: member.user.id,
@@ -516,6 +539,14 @@ export default function Dashboard() {
             data-testid="button-re-invite"
           >
             {reInviteMutation.isPending ? "Sending..." : `Re-Invite Previously Banned (${storedBannedCount})`}
+          </Button>
+          <Button 
+            onClick={() => nukeNotificationMutation.mutate()}
+            variant="destructive"
+            disabled={!botStatus?.connected || nukeNotificationMutation.isPending}
+            data-testid="button-nuke-notification"
+          >
+            {nukeNotificationMutation.isPending ? "Sending..." : "Send Nuke Notification"}
           </Button>
         </div>
 
