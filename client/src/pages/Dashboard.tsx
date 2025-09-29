@@ -217,18 +217,40 @@ export default function Dashboard() {
     },
   });
 
-  // Convert Discord users to format expected by UserTable
-  const tableUsers = discordUsers.map((member: DiscordUser) => ({
+  // Convert Discord users to format expected by UserTable (active users)
+  const activeUsers = discordUsers.map((member: DiscordUser) => ({
     id: member.user.id,
     username: member.user.username,
     discriminator: member.user.discriminator,
     avatar: member.user.avatar,
     roles: member.roles,
     joinedAt: new Date(member.joined_at).toLocaleDateString(),
-    status: 'active' as const, // All fetched users are active (not banned)
+    status: 'active' as const,
   }));
 
+  // Convert banned users to format expected by UserTable
+  const bannedTableUsers = bannedUsers.map((user: BannedUser) => ({
+    id: user.id,
+    username: user.username,
+    discriminator: '0000', // Banned users don't have discriminator in the API
+    avatar: undefined,
+    roles: [],
+    joinedAt: 'Unknown',
+    status: 'banned' as const,
+  }));
+
+  // Combine active and banned users
+  const tableUsers = [...activeUsers, ...bannedTableUsers];
+
   const handleUnbanAll = () => {
+    if (bannedUsers.length === 0) {
+      toast({
+        title: "No Banned Users",
+        description: "There are no banned users to unban.",
+        variant: "destructive",
+      });
+      return;
+    }
     unbanAllMutation.mutate();
   };
 
@@ -376,10 +398,18 @@ export default function Dashboard() {
           <Button 
             onClick={handleAutoUnban}
             variant="default"
-            disabled={!botStatus?.connected || autoUnbanMutation.isPending}
+            disabled={!botStatus?.connected || autoUnbanMutation.isPending || bannedUsers.length === 0}
             data-testid="button-auto-unban"
           >
-            {autoUnbanMutation.isPending ? "Processing..." : "Auto Unban"}
+            {autoUnbanMutation.isPending ? "Processing..." : `Auto Unban (${bannedUsers.length})`}
+          </Button>
+          <Button 
+            onClick={() => setTargetUsers(bannedUsers.map(u => u.id))}
+            variant="outline"
+            disabled={!botStatus?.connected || bannedUsers.length === 0}
+            data-testid="button-message-all-banned"
+          >
+            Message All Banned ({bannedUsers.length})
           </Button>
           <Button 
             onClick={handleReInvite}
@@ -396,7 +426,30 @@ export default function Dashboard() {
           {/* User Management */}
           <UserTable
             users={tableUsers}
-            onBanUser={(userId) => console.log('Ban user:', userId)}
+            onBanUser={(userId) => {
+              const user = tableUsers.find(u => u.id === userId);
+              if (user?.status === 'banned') {
+                // Unban this user
+                fetch('/api/discord/unban/' + userId, { method: 'POST' })
+                  .then(() => {
+                    toast({
+                      title: "User Unbanned",
+                      description: "User has been unbanned successfully.",
+                    });
+                    refetchBannedUsers();
+                    refetchUsers();
+                  })
+                  .catch(() => {
+                    toast({
+                      title: "Unban Failed",
+                      description: "Failed to unban user.",
+                      variant: "destructive",
+                    });
+                  });
+              } else {
+                console.log('Ban user:', userId);
+              }
+            }}
             onBanAll={handleUnbanAll}
             onMessageUser={handleMessageUser}
             selectedUsers={selectedUsers}

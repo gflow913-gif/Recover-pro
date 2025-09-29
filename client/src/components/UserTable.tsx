@@ -75,7 +75,7 @@ export default function UserTable({
           data-testid="button-unban-all"
         >
           <Ban className="h-4 w-4 mr-2" />
-          {loading === 'all' ? 'Unbanning...' : 'Unban All'}
+          {loading === 'all' ? 'Unbanning...' : `Unban All Banned (${users.filter(u => u.status === 'banned').length})`}
         </Button>
       </CardHeader>
       <CardContent>
@@ -83,7 +83,9 @@ export default function UserTable({
           {users.map((user) => (
             <div
               key={user.id}
-              className="flex items-center gap-4 p-3 border rounded-md hover-elevate"
+              className={`flex items-center gap-4 p-3 border rounded-md hover-elevate ${
+                user.status === 'banned' ? 'bg-red-50 border-red-200 dark:bg-red-950 dark:border-red-800' : ''
+              }`}
               data-testid={`row-user-${user.id}`}
             >
               <Checkbox
@@ -140,8 +142,9 @@ export default function UserTable({
                   onClick={() => handleAction(() => onBanUser(user.id), user.id)}
                   disabled={loading === user.id}
                   data-testid={`button-action-${user.id}`}
+                  title={user.status === 'banned' ? 'Unban User' : 'Ban User'}
                 >
-                  <Ban className="h-4 w-4" />
+                  <Ban className={`h-4 w-4 ${user.status === 'banned' ? 'text-green-600' : 'text-red-600'}`} />
                 </Button>
               </div>
             </div>
