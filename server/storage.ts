@@ -81,7 +81,7 @@ export class MemStorage implements IStorage {
       ...insertUser,
       id: insertUser.username + "#" + insertUser.discriminator, // temporary ID
       avatar: insertUser.avatar || null,
-      roles: insertUser.roles || [],
+      roles: (insertUser.roles as string[]) || [],
       status: "active",
       banReason: null,
       bannedAt: null

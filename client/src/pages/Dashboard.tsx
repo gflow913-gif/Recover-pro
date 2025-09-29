@@ -1,84 +1,131 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import BotStatus from "@/components/BotStatus";
 import UserTable from "@/components/UserTable";
 import MessageCenter from "@/components/MessageCenter";
 import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
-// TODO: remove mock functionality
-type MockUser = {
+interface DiscordUser {
+  user: {
+    id: string;
+    username: string;
+    discriminator: string;
+    avatar?: string;
+  };
+  roles: string[];
+  joined_at: string;
+}
+
+interface BannedUser {
   id: string;
   username: string;
-  discriminator: string;
-  avatar?: string;
-  roles: string[];
-  joinedAt: string;
-  status: 'banned' | 'active' | 'pending';
-};
+  reason: string | null;
+}
 
-const mockUsers: MockUser[] = [
-  {
-    id: '123456789012345678',
-    username: 'john_doe',
-    discriminator: '1234',
-    avatar: undefined,
-    roles: ['Member', 'Verified'],
-    joinedAt: '2 months ago',
-    status: 'active'
-  },
-  {
-    id: '987654321098765432',
-    username: 'jane_smith',
-    discriminator: '5678',
-    avatar: undefined,
-    roles: ['Admin', 'Moderator'],
-    joinedAt: '6 months ago',
-    status: 'active'
-  },
-  {
-    id: '456789123456789123',
-    username: 'test_user',
-    discriminator: '9999',
-    avatar: undefined,
-    roles: ['Member'],
-    joinedAt: '1 week ago',
-    status: 'active'
-  },
-  {
-    id: '789123456789123456',
-    username: 'moderator_bob',
-    discriminator: '0001',
-    avatar: undefined,
-    roles: ['Moderator', 'Trusted'],
-    joinedAt: '8 months ago',
-    status: 'active'
-  }
-];
+interface BotStatusResponse {
+  connected: boolean;
+  status: string;
+}
+
+interface UnbanResponse {
+  success: boolean;
+  bannedUsers: string[];
+  errors: { userId: string; error: string }[];
+}
+
+interface DMResponse {
+  success: boolean;
+  results: { userId: string; success: boolean; error?: string }[];
+}
 
 export default function Dashboard() {
-  const [botOnline, setBotOnline] = useState(true);
-  const [users, setUsers] = useState(mockUsers);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
   const [targetUsers, setTargetUsers] = useState<string[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
-  const handleBotToggle = () => {
-    setBotOnline(!botOnline);
-  };
+  // Fetch bot status
+  const { data: botStatus, refetch: refetchBotStatus } = useQuery<BotStatusResponse>({
+    queryKey: ['/api/bot/status'],
+    refetchInterval: 5000, // Poll every 5 seconds
+  });
 
-  const handleBanUser = (userId: string) => {
-    setUsers(prev => prev.map(user => 
-      user.id === userId ? { ...user, status: 'banned' as const } : user
-    ));
-    // Add banned user to message targets
-    setTargetUsers(prev => Array.from(new Set([...prev, userId])));
-  };
+  // Fetch Discord users
+  const { data: discordUsers = [], refetch: refetchUsers, isLoading: usersLoading } = useQuery<DiscordUser[]>({
+    queryKey: ['/api/discord/users'],
+    enabled: botStatus?.connected === true,
+  });
 
-  const handleBanAll = () => {
-    const activeUserIds = users.filter(u => u.status === 'active').map(u => u.id);
-    setUsers(prev => prev.map(user => ({ ...user, status: 'banned' as const })));
-    // Add all banned users to message targets
-    setTargetUsers(prev => Array.from(new Set([...prev, ...activeUserIds])));
+  // Fetch banned users
+  const { data: bannedUsers = [], refetch: refetchBannedUsers } = useQuery<BannedUser[]>({
+    queryKey: ['/api/discord/banned-users'],
+    enabled: botStatus?.connected === true,
+  });
+
+  // Mass unban mutation
+  const unbanAllMutation = useMutation<UnbanResponse>({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', '/api/discord/unban-all');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Mass Unban Complete",
+        description: `Unbanned ${data.bannedUsers.length} users. ${data.errors.length} errors.`,
+      });
+      if (data.bannedUsers.length > 0) {
+        setTargetUsers(prev => Array.from(new Set([...prev, ...data.bannedUsers])));
+      }
+      refetchBannedUsers();
+      refetchUsers();
+    },
+    onError: (error) => {
+      toast({
+        title: "Mass Unban Failed",
+        description: "Failed to complete mass unban operation.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Send DM mutation
+  const sendDMMutation = useMutation<DMResponse, Error, { userIds: string[], message: string, subject?: string }>({
+    mutationFn: async ({ userIds, message, subject }) => {
+      const response = await apiRequest('POST', '/api/discord/send-dm', { userIds, message, subject });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      const successCount = data.results.filter(r => r.success).length;
+      toast({
+        title: "Messages Sent",
+        description: `Successfully sent ${successCount} out of ${data.results.length} messages.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Send Messages Failed",
+        description: "Failed to send DMs.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Convert Discord users to format expected by UserTable
+  const tableUsers = discordUsers.map((member: DiscordUser) => ({
+    id: member.user.id,
+    username: member.user.username,
+    discriminator: member.user.discriminator,
+    avatar: member.user.avatar,
+    roles: member.roles,
+    joinedAt: new Date(member.joined_at).toLocaleDateString(),
+    status: 'active' as const, // All fetched users are active (not banned)
+  }));
+
+  const handleUnbanAll = () => {
+    unbanAllMutation.mutate();
   };
 
   const handleMessageUser = (userId: string) => {
@@ -94,8 +141,16 @@ export default function Dashboard() {
   };
 
   const handleSendMessage = (message: string, subject: string) => {
-    console.log('Sending message:', { message, subject, to: targetUsers });
-    setTargetUsers([]);
+    if (targetUsers.length > 0) {
+      // Add a special invitation message for unbanned users
+      const inviteMessage = message || \"🎉 Great news! You have been unbanned from our Discord server. We'd love to have you back! Feel free to rejoin us and be part of our community again. Thanks for your understanding!\";
+      sendDMMutation.mutate({ 
+        userIds: targetUsers, 
+        message: inviteMessage, 
+        subject: subject || \"You're Welcome Back!\" 
+      });
+      setTargetUsers([]);
+    }
   };
 
   const handleRemoveTargetUser = (userId: string) => {
@@ -107,29 +162,29 @@ export default function Dashboard() {
   };
 
   const handleRefresh = async () => {
-    setRefreshing(true);
-    console.log('Refreshing data...');
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setRefreshing(false);
+    await Promise.all([
+      refetchBotStatus(),
+      refetchUsers(),
+      refetchBannedUsers(),
+    ]);
   };
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Discord Unban Manager</h1>
           <p className="text-muted-foreground">
-            Monitor and manage your Discord bot operations
+            Mass unban users and send them invitation messages
           </p>
         </div>
         <Button 
-          onClick={handleRefresh} 
-          disabled={refreshing}
+          onClick={handleRefresh}
           variant="outline"
           data-testid="button-refresh"
         >
-          <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
-          {refreshing ? 'Refreshing...' : 'Refresh'}
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Refresh
         </Button>
       </div>
 
@@ -138,10 +193,10 @@ export default function Dashboard() {
         <div className="max-w-md">
           <BotStatus
             botName="Discord Manager Bot"
-            isOnline={botOnline}
-            serverCount={12}
-            lastActivity="2 minutes ago"
-            onToggleBot={handleBotToggle}
+            isOnline={botStatus?.connected || false}
+            serverCount={discordUsers.length}
+            lastActivity={botStatus?.connected ? "Connected" : "Disconnected"}
+            onToggleBot={() => console.log('Toggle bot - configure in settings')}
             onSettings={() => console.log('Settings clicked')}
           />
         </div>
@@ -150,9 +205,9 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
           {/* User Management */}
           <UserTable
-            users={users}
-            onBanUser={handleBanUser}
-            onBanAll={handleBanAll}
+            users={tableUsers}
+            onBanUser={(userId) => console.log('Ban user:', userId)}
+            onBanAll={handleUnbanAll}
             onMessageUser={handleMessageUser}
             selectedUsers={selectedUsers}
             onSelectionChange={handleSelectionChange}

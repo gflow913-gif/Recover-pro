@@ -68,14 +68,14 @@ export default function UserTable({
           Server Members ({users.length})
         </CardTitle>
         <Button
-          variant="destructive"
+          variant="default"
           size="sm"
           onClick={() => handleAction(onBanAll)}
           disabled={loading === 'all'}
-          data-testid="button-ban-all"
+          data-testid="button-unban-all"
         >
           <Ban className="h-4 w-4 mr-2" />
-          {loading === 'all' ? 'Banning...' : 'Ban All'}
+          {loading === 'all' ? 'Unbanning...' : 'Unban All'}
         </Button>
       </CardHeader>
       <CardContent>
@@ -138,8 +138,8 @@ export default function UserTable({
                   size="icon"
                   variant="ghost"
                   onClick={() => handleAction(() => onBanUser(user.id), user.id)}
-                  disabled={loading === user.id || user.status === 'banned'}
-                  data-testid={`button-ban-${user.id}`}
+                  disabled={loading === user.id}
+                  data-testid={`button-action-${user.id}`}
                 >
                   <Ban className="h-4 w-4" />
                 </Button>
