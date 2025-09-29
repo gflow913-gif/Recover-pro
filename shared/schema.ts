@@ -91,3 +91,16 @@ export interface DMResponse {
   success: boolean;
   results: { userId: string; success: boolean; error?: string }[];
 }
+
+export interface AutoUnbanResponse {
+  totalBanned: number;
+  totalUnbanned: number;
+  errors: { userId: string; error: string }[];
+}
+
+export interface ReInviteResponse {
+  totalUsers: number;
+  dmSent: number;
+  dmFailed: number;
+  errors: { userId: string; error: string }[];
+}

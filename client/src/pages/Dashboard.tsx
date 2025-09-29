@@ -41,6 +41,19 @@ interface DMResponse {
   results: { userId: string; success: boolean; error?: string }[];
 }
 
+interface AutoUnbanResponse {
+  totalBanned: number;
+  totalUnbanned: number;
+  errors: { userId: string; error: string }[];
+}
+
+interface ReInviteResponse {
+  totalUsers: number;
+  dmSent: number;
+  dmFailed: number;
+  errors: { userId: string; error: string }[];
+}
+
 export default function Dashboard() {
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
   const [targetUsers, setTargetUsers] = useState<string[]>([]);
@@ -113,6 +126,50 @@ export default function Dashboard() {
     },
   });
 
+  // Auto Unban mutation
+  const autoUnbanMutation = useMutation<AutoUnbanResponse>({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', '/api/bot/auto-unban');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Auto Unban Complete",
+        description: `Found ${data.totalBanned} banned users, unbanned ${data.totalUnbanned}. ${data.errors.length} errors.`,
+      });
+      refetchBannedUsers();
+      refetchUsers();
+    },
+    onError: () => {
+      toast({
+        title: "Auto Unban Failed",
+        description: "Failed to complete auto unban operation.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Re-Invite mutation
+  const reInviteMutation = useMutation<ReInviteResponse>({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', '/api/bot/reinvite');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Re-Invite Complete",
+        description: `Sent invites to ${data.dmSent} out of ${data.totalUsers} users. ${data.dmFailed} failed.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Re-Invite Failed",
+        description: "Failed to send re-invites.",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Convert Discord users to format expected by UserTable
   const tableUsers = discordUsers.map((member: DiscordUser) => ({
     id: member.user.id,
@@ -126,6 +183,14 @@ export default function Dashboard() {
 
   const handleUnbanAll = () => {
     unbanAllMutation.mutate();
+  };
+
+  const handleAutoUnban = () => {
+    autoUnbanMutation.mutate();
+  };
+
+  const handleReInvite = () => {
+    reInviteMutation.mutate();
   };
 
   const handleMessageUser = (userId: string) => {
@@ -199,6 +264,26 @@ export default function Dashboard() {
             onToggleBot={() => console.log('Toggle bot - configure in settings')}
             onSettings={() => console.log('Settings clicked')}
           />
+        </div>
+
+        {/* Action Buttons Row */}
+        <div className="flex gap-4 flex-wrap">
+          <Button 
+            onClick={handleAutoUnban}
+            variant="default"
+            disabled={!botStatus?.connected || autoUnbanMutation.isPending}
+            data-testid="button-auto-unban"
+          >
+            {autoUnbanMutation.isPending ? "Processing..." : "Auto Unban"}
+          </Button>
+          <Button 
+            onClick={handleReInvite}
+            variant="secondary"
+            disabled={!botStatus?.connected || reInviteMutation.isPending}
+            data-testid="button-re-invite"
+          >
+            {reInviteMutation.isPending ? "Sending..." : "Re-Invite"}
+          </Button>
         </div>
 
         {/* Main Content Grid */}

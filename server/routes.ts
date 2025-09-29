@@ -6,8 +6,11 @@ import {
   insertBotConfigSchema, 
   insertMessageLogSchema,
   type BanAllResponse,
-  type DMResponse 
+  type DMResponse,
+  type AutoUnbanResponse,
+  type ReInviteResponse
 } from "@shared/schema";
+import { fileStorage } from "./storage/file-storage";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Bot Connection Routes
@@ -164,6 +167,98 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Failed to fetch message logs:", error);
       res.status(500).json({ error: "Failed to fetch message logs" });
+    }
+  });
+
+  // Auto Unban Route
+  app.post("/api/bot/auto-unban", async (req, res) => {
+    try {
+      if (!discordBot.isConnected()) {
+        return res.status(400).json({ error: "Bot not connected" });
+      }
+
+      // Fetch all banned users
+      const bannedUsers = await discordBot.getBannedUsers();
+      const totalBanned = bannedUsers.length;
+
+      if (totalBanned === 0) {
+        return res.json({
+          totalBanned: 0,
+          totalUnbanned: 0,
+          errors: []
+        });
+      }
+
+      // Save banned users to file storage
+      const storedUsers = bannedUsers.map(user => ({
+        id: user.id,
+        username: user.username,
+        reason: user.reason,
+        unbannedAt: new Date().toISOString()
+      }));
+      
+      await fileStorage.saveBannedUsers(storedUsers);
+
+      // Unban all users
+      const result: BanAllResponse = await discordBot.unbanAllUsers();
+
+      const response: AutoUnbanResponse = {
+        totalBanned,
+        totalUnbanned: result.bannedUsers.length,
+        errors: result.errors
+      };
+
+      res.json(response);
+    } catch (error) {
+      console.error("Auto unban failed:", error);
+      res.status(500).json({ error: "Auto unban operation failed" });
+    }
+  });
+
+  // Re-Invite Route
+  app.post("/api/bot/reinvite", async (req, res) => {
+    try {
+      if (!discordBot.isConnected()) {
+        return res.status(400).json({ error: "Bot not connected" });
+      }
+
+      // Load stored banned users
+      const storedUsers = await fileStorage.loadBannedUsers();
+      const totalUsers = storedUsers.length;
+
+      if (totalUsers === 0) {
+        return res.json({
+          totalUsers: 0,
+          dmSent: 0,
+          dmFailed: 0,
+          errors: []
+        });
+      }
+
+      // Get invite message and link from environment
+      const inviteMessage = process.env.INVITE_MESSAGE || "🎉 Great news! You have been unbanned from our Discord server. We'd love to have you back!";
+      const inviteLink = process.env.INVITE_LINK || "https://discord.gg/your-server-invite";
+      
+      const fullMessage = `${inviteMessage}\n\n🔗 **Rejoin here:** ${inviteLink}`;
+      const userIds = storedUsers.map(user => user.id);
+
+      // Send DMs using existing functionality
+      const result: DMResponse = await discordBot.sendDMToUsers(userIds, fullMessage, "You're Welcome Back!");
+
+      const response: ReInviteResponse = {
+        totalUsers,
+        dmSent: result.results.filter(r => r.success).length,
+        dmFailed: result.results.filter(r => !r.success).length,
+        errors: result.results.filter(r => !r.success).map(r => ({
+          userId: r.userId,
+          error: r.error || "Unknown error"
+        }))
+      };
+
+      res.json(response);
+    } catch (error) {
+      console.error("Re-invite failed:", error);
+      res.status(500).json({ error: "Re-invite operation failed" });
     }
   });
 
