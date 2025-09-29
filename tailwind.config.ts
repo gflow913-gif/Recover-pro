@@ -81,6 +81,14 @@ export default {
           busy: "rgb(239 68 68)",
           offline: "rgb(156 163 175)",
         },
+        warning: {
+          DEFAULT: "hsl(38 92% 50%)",
+          foreground: "hsl(210 40% 98%)",
+        },
+        success: {
+          DEFAULT: "hsl(139 84% 47%)",
+          foreground: "hsl(210 40% 98%)",
+        },
       },
       fontFamily: {
         sans: ["var(--font-sans)"],
