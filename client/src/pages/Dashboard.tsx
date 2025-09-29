@@ -60,10 +60,57 @@ export default function Dashboard() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  // Bot connection state
+  const [botToken, setBotToken] = useState("");
+  const [serverId, setServerId] = useState("");
+
   // Fetch bot status
   const { data: botStatus, refetch: refetchBotStatus } = useQuery<BotStatusResponse>({
     queryKey: ['/api/bot/status'],
     refetchInterval: 5000, // Poll every 5 seconds
+  });
+
+  // Bot connection mutations
+  const connectBotMutation = useMutation({
+    mutationFn: async ({ botToken, serverId }: { botToken: string; serverId: string }) => {
+      const response = await apiRequest('POST', '/api/bot/connect', { botToken, serverId });
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Bot Connected",
+        description: "Discord bot connected successfully!",
+      });
+      refetchBotStatus();
+    },
+    onError: () => {
+      toast({
+        title: "Connection Failed",
+        description: "Failed to connect Discord bot. Check your token and server ID.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const disconnectBotMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', '/api/bot/disconnect');
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Bot Disconnected",
+        description: "Discord bot disconnected successfully!",
+      });
+      refetchBotStatus();
+    },
+    onError: () => {
+      toast({
+        title: "Disconnection Failed",
+        description: "Failed to disconnect Discord bot.",
+        variant: "destructive",
+      });
+    },
   });
 
   // Fetch Discord users
@@ -226,6 +273,22 @@ export default function Dashboard() {
     setTargetUsers([]);
   };
 
+  const handleConnectBot = () => {
+    if (botToken && serverId) {
+      connectBotMutation.mutate({ botToken, serverId });
+    } else {
+      toast({
+        title: "Missing Information",
+        description: "Please enter both bot token and server ID.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDisconnectBot = () => {
+    disconnectBotMutation.mutate();
+  };
+
   const handleRefresh = async () => {
     await Promise.all([
       refetchBotStatus(),
@@ -254,16 +317,58 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-6">
-        {/* Bot Status Row */}
-        <div className="max-w-md">
-          <BotStatus
-            botName="Discord Manager Bot"
-            isOnline={botStatus?.connected || false}
-            serverCount={discordUsers.length}
-            lastActivity={botStatus?.connected ? "Connected" : "Disconnected"}
-            onToggleBot={() => console.log('Toggle bot - configure in settings')}
-            onSettings={() => console.log('Settings clicked')}
-          />
+        {/* Bot Connection Row */}
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-4">
+            <h3 className="text-lg font-medium">Bot Connection</h3>
+            <div className="space-y-2">
+              <input
+                type="text"
+                placeholder="Bot Token"
+                value={botToken}
+                onChange={(e) => setBotToken(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <input
+                type="text"
+                placeholder="Server ID"
+                value={serverId}
+                onChange={(e) => setServerId(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <div className="flex gap-2">
+                {!botStatus?.connected ? (
+                  <Button 
+                    onClick={handleConnectBot}
+                    disabled={connectBotMutation.isPending || !botToken || !serverId}
+                    className="flex-1"
+                  >
+                    {connectBotMutation.isPending ? "Connecting..." : "Connect Bot"}
+                  </Button>
+                ) : (
+                  <Button 
+                    onClick={handleDisconnectBot}
+                    disabled={disconnectBotMutation.isPending}
+                    variant="destructive"
+                    className="flex-1"
+                  >
+                    {disconnectBotMutation.isPending ? "Disconnecting..." : "Disconnect Bot"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+          
+          <div>
+            <BotStatus
+              botName="Discord Manager Bot"
+              isOnline={botStatus?.connected || false}
+              serverCount={discordUsers.length}
+              lastActivity={botStatus?.connected ? "Connected" : "Disconnected"}
+              onToggleBot={botStatus?.connected ? handleDisconnectBot : handleConnectBot}
+              onSettings={() => console.log('Settings clicked')}
+            />
+          </div>
         </div>
 
         {/* Action Buttons Row */}
