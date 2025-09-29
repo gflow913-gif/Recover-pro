@@ -295,6 +295,24 @@ export default function Dashboard() {
     setTargetUsers([]);
   };
 
+  const getAllUserIds = async () => {
+    const allIds = {
+      active: discordUsers.map(member => member.user.id),
+      currentlyBanned: bannedUsers.map(user => user.id),
+      previouslyBanned: []
+    };
+
+    try {
+      const response = await fetch('/api/discord/stored-banned-users');
+      const storedUsers = await response.json();
+      allIds.previouslyBanned = storedUsers.map(user => user.id);
+    } catch (error) {
+      console.error('Failed to fetch stored banned users:', error);
+    }
+
+    return allIds;
+  };
+
   const handleConnectBot = () => {
     if (botToken && serverId) {
       connectBotMutation.mutate({ botToken, serverId });
@@ -402,6 +420,25 @@ export default function Dashboard() {
             data-testid="button-auto-unban"
           >
             {autoUnbanMutation.isPending ? "Processing..." : `Auto Unban (${bannedUsers.length})`}
+          </Button>
+          
+          <Button 
+            onClick={() => {
+              fetch('/api/discord/stored-banned-users')
+                .then(res => res.json())
+                .then(data => {
+                  console.log('Stored Banned User IDs:', data.map(u => u.id));
+                  toast({
+                    title: "Stored User IDs",
+                    description: `${data.length} user IDs logged to console. Check browser dev tools.`,
+                  });
+                });
+            }}
+            variant="outline"
+            disabled={!botStatus?.connected}
+            data-testid="button-view-stored-ids"
+          >
+            View Stored IDs
           </Button>
           <Button 
             onClick={() => setTargetUsers(bannedUsers.map(u => u.id))}
