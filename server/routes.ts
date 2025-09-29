@@ -81,6 +81,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/discord/stored-banned-users", async (req, res) => {
+    try {
+      const { fileStorage } = await import("./storage/file-storage");
+      const storedUsers = await fileStorage.loadBannedUsers();
+      res.json(storedUsers);
+    } catch (error) {
+      console.error("Failed to fetch stored banned users:", error);
+      res.status(500).json({ error: "Failed to fetch stored banned users" });
+    }
+  });
+
   // Mass Unban Route
   app.post("/api/discord/unban-all", async (req, res) => {
     try {

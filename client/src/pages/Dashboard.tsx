@@ -417,7 +417,7 @@ export default function Dashboard() {
             disabled={!botStatus?.connected || reInviteMutation.isPending}
             data-testid="button-re-invite"
           >
-            {reInviteMutation.isPending ? "Sending..." : "Re-Invite"}
+            {reInviteMutation.isPending ? "Sending..." : "Re-Invite Previously Banned"}
           </Button>
         </div>
 

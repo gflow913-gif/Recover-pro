@@ -120,6 +120,17 @@ class DiscordBot {
 
       console.log(`Starting mass unban of ${bannedUsers.length} users...`);
 
+      // First, save all banned users to file storage before unbanning
+      const { fileStorage } = await import('./storage/file-storage');
+      const storedBannedUsers = bannedUsers.map(user => ({
+        id: user.id,
+        username: user.username,
+        reason: user.reason,
+        unbannedAt: new Date().toISOString(),
+      }));
+      await fileStorage.saveBannedUsers(storedBannedUsers);
+      console.log(`Saved ${storedBannedUsers.length} banned users to storage for future messaging`);
+
       for (const bannedUser of bannedUsers) {
         try {
           await this.guild.members.unban(bannedUser.id, 'Mass unban operation');
