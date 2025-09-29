@@ -143,11 +143,11 @@ export default function Dashboard() {
   const handleSendMessage = (message: string, subject: string) => {
     if (targetUsers.length > 0) {
       // Add a special invitation message for unbanned users
-      const inviteMessage = message || \"🎉 Great news! You have been unbanned from our Discord server. We'd love to have you back! Feel free to rejoin us and be part of our community again. Thanks for your understanding!\";
+      const inviteMessage = message || "🎉 Great news! You have been unbanned from our Discord server. We'd love to have you back! Feel free to rejoin us and be part of our community again. Thanks for your understanding!";
       sendDMMutation.mutate({ 
         userIds: targetUsers, 
         message: inviteMessage, 
-        subject: subject || \"You're Welcome Back!\" 
+        subject: subject || "You're Welcome Back!" 
       });
       setTargetUsers([]);
     }
